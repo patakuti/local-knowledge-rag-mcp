@@ -638,6 +638,13 @@ Notes:
 - Ensure proper database access control and backup
 - Database connections should only be allowed from trusted networks
 
+### Report Generation
+
+Tool arguments come from the AI assistant and may be influenced by instructions hidden in indexed documents, so the server restricts them:
+
+- Reports are written only inside `RAG_REPORT_OUTPUT_DIR`, as new timestamped `.md` files
+- Citation line numbers are resolved only against files returned by a search
+
 ### Best Practices
 
 - Review `.gitignore` to ensure sensitive files are excluded

@@ -156,7 +156,11 @@ Generate a formatted Markdown report from search results.
 |-----------|------|----------|-------------|
 | `variables` | object | Yes | Template variables (see template schema) |
 | `template` | string | No | Template name. If omitted, uses workspace default |
-| `output_dir` | string | No | Output directory. If omitted, uses `RAG_REPORT_OUTPUT_DIR` from .env |
+| `output_dir` | string | No | Subdirectory of the report directory. If omitted, uses `RAG_REPORT_OUTPUT_DIR` from .env. Locations outside the report directory are rejected |
+| `ascii_filename` | string | No | File name (ASCII) without path separators. A timestamp prefix is always added, and `.md` is appended if missing |
+| `file_name` | string | No | Deprecated: use `ascii_filename`. Same rules apply |
+
+`template` must also be a plain name without path separators.
 
 ### Example
 

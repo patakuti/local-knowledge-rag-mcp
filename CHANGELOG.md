@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2027-01-01
+
+Security release. Fixes [GHSA-9vqx-2vj2-32v3](https://github.com/patakuti/local-knowledge-rag-mcp/security/advisories/GHSA-9vqx-2vj2-32v3), reported by @erangeps.
+
+### Security
+
+- Confine report output to the report directory: `output_dir` must be inside `RAG_REPORT_OUTPUT_DIR` (symbolic links are resolved), file names must not contain path separators, and the timestamp prefix and `.md` extension are always applied. Applies to `create_rag_report` and `generate_report`
+- Reject template names that contain path separators
+- Resolve citation line numbers only against files that appear in stored search results
+
+### Changed
+
+- `output_dir` values outside the report directory are now rejected. Set `RAG_REPORT_OUTPUT_DIR` to write reports elsewhere
+- Existing report files are never overwritten
+
 ## [0.1.0] - 2026-10-10
 
 First tagged release.
