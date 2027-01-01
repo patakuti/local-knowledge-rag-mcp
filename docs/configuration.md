@@ -300,7 +300,7 @@ Report output directory. Default: `rag-reports`
 RAG_REPORT_OUTPUT_DIR=rag-reports
 ```
 
-**Note:** This directory is automatically excluded from indexing.
+**Note:** This directory is automatically excluded from indexing. Reports can only be written inside it: the `output_dir` tool parameter can select a subdirectory, but not another location.
 
 **`RAG_MAX_QUOTE_LINES`**
 

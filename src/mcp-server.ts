@@ -51,6 +51,8 @@ import { ProgressServerFlag } from './utils/progress-server-flag.js'
 import { IndexManagerRegistry } from './utils/index-manager-registry.js'
 import { sanitizeQuery, sanitizePathGeneric } from './utils/log-sanitizer.js'
 import { resolveLineNumbers, readFileWithCache } from './utils/line-resolver.js'
+import { getReportRoot } from './utils/report-path.js'
+import { findCitationSource } from './utils/citation-source.js'
 import type {
   VaultSearchParams,
   RebuildIndexParams,
@@ -217,16 +219,15 @@ class SmartComposerRAGServer {
                 },
                 output_dir: {
                   type: 'string',
-                  description: 'Output directory (default: value from RAG_REPORT_OUTPUT_DIR environment variable, or "./rag-reports" if not set)',
-                  default: './rag-reports',
+                  description: 'Optional subdirectory of the report directory. RECOMMENDED: Omit this parameter. Must be inside the report directory (RAG_REPORT_OUTPUT_DIR environment variable, or "./rag-reports" if not set); any other location is rejected.',
                 },
                 file_name: {
                   type: 'string',
-                  description: 'Custom filename with .md extension (timestamp prefix added automatically). Deprecated: Use ascii_filename instead for better control.',
+                  description: 'Custom filename with .md extension, without path separators (timestamp prefix added automatically). Deprecated: Use ascii_filename instead for better control.',
                 },
                 ascii_filename: {
                   type: 'string',
-                  description: 'Descriptive filename in English (ASCII only) with .md extension. Use underscores or hyphens, e.g., "obsidian_revolutionary_features.md". Timestamp prefix will be added automatically. This takes priority over file_name.',
+                  description: 'Descriptive filename in English (ASCII only) with .md extension, without path separators. Use underscores or hyphens, e.g., "obsidian_revolutionary_features.md". Timestamp prefix will be added automatically. This takes priority over file_name.',
                 },
               },
               required: ['variables'],
@@ -731,7 +732,7 @@ class SmartComposerRAGServer {
     const overallSummary = args.overall_summary || args.overallSummary
     const sections = args.sections
     const template = args.template || 'basic'
-    const outputDir = args.output_dir || args.outputDir || process.env.RAG_REPORT_OUTPUT_DIR || './rag-reports'
+    const outputDir = args.output_dir || args.outputDir
     const fileName = args.file_name || args.fileName
 
     if (!sessionId || typeof sessionId !== 'string') {
@@ -947,7 +948,7 @@ class SmartComposerRAGServer {
     }
 
     // Determine output directory
-    const resolvedOutputDir = outputDir || process.env.RAG_REPORT_OUTPUT_DIR || './rag-reports'
+    const resolvedOutputDir = outputDir || getReportRoot()
 
     // Convert file:// URIs to relative paths
     let processedVariables: Record<string, any>
@@ -1016,43 +1017,25 @@ class SmartComposerRAGServer {
     // Process both sources (manual template) and references (paper template)
     const arrayKeys = ['sources', 'references']
     const fileCache = new Map<string, string>()
+    const sessions = this.sessionManager.listSearchResults()
 
     for (const key of arrayKeys) {
       const items = variables[key]
       if (!Array.isArray(items)) continue
 
       for (const item of items) {
-        // Look up chunk hint from result_id
-        let hintStartLine: number | undefined
-        let hintEndLine: number | undefined
-        if (item.result_id && typeof item.result_id === 'string' && !item.result_id.startsWith('multi_')) {
-          const lastUnderscoreIdx = item.result_id.lastIndexOf('_')
-          if (lastUnderscoreIdx > 0) {
-            const sessionId = item.result_id.substring(0, lastUnderscoreIdx)
-            const idx = parseInt(item.result_id.substring(lastUnderscoreIdx + 1), 10)
-            if (!isNaN(idx)) {
-              const sessionResult = this.sessionManager.getSearchResult(sessionId)
-              if (sessionResult && idx < sessionResult.results.length) {
-                hintStartLine = sessionResult.results[idx].metadata.startLine
-                hintEndLine = sessionResult.results[idx].metadata.endLine
-              }
-            }
-          }
-        }
+        // The file to read comes from stored search results, never directly
+        // from the model-supplied file_uri/file_path
+        const source = findCitationSource(item, sessions)
+        const hintStartLine = source?.chunk?.metadata.startLine
+        const hintEndLine = source?.chunk?.metadata.endLine
 
         // Try quote-based resolution if quote_start/quote_end are provided
         if (item.quote_start && item.quote_end) {
-          // Determine absolute file path from file_uri or file_path
-          let absolutePath: string | null = null
-          if (item.file_uri && typeof item.file_uri === 'string' && item.file_uri.startsWith('file://')) {
-            const hashIndex = item.file_uri.indexOf('#')
-            const baseUri = hashIndex !== -1 ? item.file_uri.substring(0, hashIndex) : item.file_uri
-            absolutePath = decodeURIComponent(baseUri.substring(7))
-          } else if (item.file_path) {
-            absolutePath = resolve(item.file_path)
-          }
-
-          if (absolutePath) {
+          if (!source) {
+            console.warn('[resolveQuoteLineNumbers] Cited file is not in any stored search result, skipping line resolution')
+          } else {
+            const { absolutePath } = source
             // Read file content (cached)
             const fileContent = await readFileWithCache(absolutePath, fileCache)
             if (fileContent) {

@@ -115,6 +115,8 @@
 - **Output**
   - Default output directory: `./rag-reports/`
   - Filename format: `YYYYMMDD_HHMMSS_<query>.md`
+  - All reports are written by `writeReport()`, which confines them via `report-path.ts` and never overwrites files
+  - Template names must be plain names (no path separators)
 
 ### 3. CLI Tool (src/cli.ts)
 
@@ -156,6 +158,18 @@ Progress output goes to stderr; search results and status go to stdout, keeping 
 - Narrows search range using chunk metadata (`startLine`/`endLine`) as hints (±5 line margin)
 - Falls back to full-file search if not found in hint range
 - File content caching to avoid redundant reads
+
+#### report-path.ts
+
+- Single place that validates report output locations; the root is `RAG_REPORT_OUTPUT_DIR`, resolved at call time
+- `prepareReportDir()`: creates `output_dir` one level at a time, rejecting locations outside the root, including via symbolic links below it (the root itself may be a link)
+- `buildReportFileName()`: rejects path separators, always adds the timestamp prefix and `.md`
+- `assertPlainName()`: also used for template names
+
+#### citation-source.ts
+
+- Decides which file a citation may be resolved against. The path always originates from a stored search result
+- Uses the result identified by `result_id`; otherwise (`multi_*` IDs or no `result_id`) accepts the cited path only if it equals a stored result's path
 
 #### response-formatter.ts
 
@@ -511,8 +525,8 @@ This MCP server provides **template schemas as MCP Resources**, allowing MCP cli
   - `template` (optional): Template name
     - **RECOMMENDED**: Omit this parameter to use the workspace default template
     - Only specify if you need a different format (available: default, paper, bullet_points, manual)
-  - `output_dir` (optional): Output directory (default: "./rag-reports")
-  - `file_name` (optional): Custom filename (.md extension, timestamp added as prefix)
+  - `output_dir` (optional): Subdirectory of the report directory (default: the report directory itself, `RAG_REPORT_OUTPUT_DIR`)
+  - `file_name` (optional): Custom filename without path separators (.md extension, timestamp added as prefix)
   - `ascii_filename` (optional): Descriptive filename in English (ASCII only)
 - **Implementation Details**:
   - Calls `handleGenerateAnswerV2`
@@ -646,6 +660,7 @@ This MCP server provides **template schemas as MCP Resources**, allowing MCP cli
 - API keys managed via environment variables
 - Access only to local file system
 - File pattern-based access restrictions
+- Tool arguments are untrusted (indirect prompt injection via indexed documents): report output, template names and citation reads are confined by `report-path.ts` and `citation-source.ts`
 - Exclude `.git`, `node_modules`, etc.
 
 ## Dependencies

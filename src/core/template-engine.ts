@@ -1,8 +1,9 @@
-import { readFile, writeFile, mkdir, readdir } from 'fs/promises'
+import { readFile, writeFile, readdir } from 'fs/promises'
 import { dirname, join, resolve, relative } from 'path'
 import { existsSync } from 'fs'
 import type { SearchResult, AnswerTemplate, GenerateAnswerParams, GenerateReportParams, ReportSection, RAGConfig, TemplateMetadata, GenerateAnswerParamsV2 } from '../types/rag.types.js'
 import { sanitizePathGeneric } from '../utils/log-sanitizer.js'
+import { assertPlainName, buildReportFileName, getReportRoot, prepareReportDir } from '../utils/report-path.js'
 
 export type TemplateData = {
   query: string
@@ -67,8 +68,7 @@ export class TemplateEngine {
     const template = await this.loadTemplate(templateName)
 
     // Determine output directory for relative path calculation
-    const outputDir = params.outputDir || process.env.RAG_REPORT_OUTPUT_DIR || './rag-reports'
-    const resolvedOutputDir = resolve(outputDir)
+    const resolvedOutputDir = params.outputDir ? resolve(params.outputDir) : getReportRoot()
 
     // Prepare data (using summaries)
     const templateData = this.prepareTemplateDataWithSummaries(
@@ -193,6 +193,7 @@ export class TemplateEngine {
   }
 
   private async loadTemplate(templateName: string): Promise<AnswerTemplate> {
+    assertPlainName(templateName, 'template name')
     const templatePath = join(this.templatesDir, `${templateName}.md`)
 
     if (!existsSync(templatePath)) {
@@ -277,44 +278,24 @@ export class TemplateEngine {
       throw new Error(`Failed to process template: ${errorMessage}`)
     }
 
-    // Save file
-    const outputDir = params.outputDir || process.env.RAG_REPORT_OUTPUT_DIR || './rag-reports'
     const fileName = params.fileName || this.generateFileNameFromVariables(params.variables)
-
-    // Create output directory with error handling
-    try {
-      if (!existsSync(outputDir)) {
-        await mkdir(outputDir, { recursive: true })
-      }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error)
-      throw new Error(`Failed to create output directory '${outputDir}': ${errorMessage}`)
-    }
-
-    // Generate timestamped filename
-    const now = new Date()
-    const timestamp = [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, '0'),
-      String(now.getDate()).padStart(2, '0'),
-      '_',
-      String(now.getHours()).padStart(2, '0'),
-      String(now.getMinutes()).padStart(2, '0'),
-      String(now.getSeconds()).padStart(2, '0'),
-    ].join('')
-
-    const finalFileName = `${timestamp}_${fileName}`
-    const filePath = resolve(join(outputDir, finalFileName))
-
-    // Write file with error handling
-    try {
-      await writeFile(filePath, content, 'utf-8')
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error)
-      throw new Error(`Failed to write report file '${filePath}': ${errorMessage}`)
-    }
+    const filePath = await this.writeReport(content, params.outputDir, fileName)
 
     return { filePath, content }
+  }
+
+  /**
+   * Write a report file. The only place reports are written: outputDir and
+   * fileName are untrusted and are confined to the report root here.
+   */
+  private async writeReport(content: string, outputDir: string | undefined, fileName: string): Promise<string> {
+    const finalFileName = buildReportFileName(fileName)
+    const filePath = join(await prepareReportDir(outputDir), finalFileName)
+
+    // 'wx': never overwrite an existing file or follow a symbolic link
+    await writeFile(filePath, content, { encoding: 'utf-8', flag: 'wx' })
+
+    return filePath
   }
 
   private processTemplateV2(template: string, variables: Record<string, any>): string {
@@ -627,60 +608,10 @@ export class TemplateEngine {
     params: GenerateAnswerParams,
     query: string
   ): Promise<string> {
-    const outputDir = params.outputDir || process.env.RAG_REPORT_OUTPUT_DIR || './rag-reports'
-
-    // Create directory
-    if (!existsSync(outputDir)) {
-      await mkdir(outputDir, { recursive: true })
-    }
-
-    // Generate filename (add timestamp even if file_name is specified)
-    let fileName: string
-    if (params.fileName) {
-      // Generate timestamp
-      const now = new Date()
-      const timestamp = [
-        now.getFullYear(),
-        String(now.getMonth() + 1).padStart(2, '0'),
-        String(now.getDate()).padStart(2, '0'),
-        '_',
-        String(now.getHours()).padStart(2, '0'),
-        String(now.getMinutes()).padStart(2, '0'),
-        String(now.getSeconds()).padStart(2, '0'),
-      ].join('')
-
-      // Separate extension
-      const extMatch = params.fileName.match(/^(.+)(\.[^.]+)$/)
-      if (extMatch) {
-        fileName = `${timestamp}_${extMatch[1]}${extMatch[2]}`
-      } else {
-        fileName = `${timestamp}_${params.fileName}`
-      }
-    } else {
-      fileName = this.generateFileName(query)
-    }
-
-    const filePath = join(outputDir, fileName)
-
-    // Write file
-    await writeFile(filePath, content, 'utf-8')
-
-    return resolve(filePath)
+    return this.writeReport(content, params.outputDir, params.fileName || this.generateFileName(query))
   }
 
   private generateFileName(query: string): string {
-    // Timestamp in YYYYMMDD_HHMMSS format
-    const now = new Date()
-    const timestamp = [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, '0'),
-      String(now.getDate()).padStart(2, '0'),
-      '_',
-      String(now.getHours()).padStart(2, '0'),
-      String(now.getMinutes()).padStart(2, '0'),
-      String(now.getSeconds()).padStart(2, '0'),
-    ].join('')
-
     // Generate title (ASCII only, exclude Japanese)
     const cleanQuery = query
       .slice(0, 50)
@@ -690,7 +621,7 @@ export class TemplateEngine {
       .replace(/\s+/g, '_') // Convert spaces to underscores
 
     const title = cleanQuery || 'search'
-    return `${timestamp}_${title}.md`
+    return `${title}.md`
   }
 
   private formatAsBlockquote(text: string): string {

@@ -47,7 +47,7 @@ Academic paper style with numbered citations.
 - `quote_preview` (string): Short preview of the quoted content (1-2 lines)
 - `quote_start` (string, optional): First ~30 characters copied verbatim from the chunk content. Used with `quote_end` for automatic line number resolution.
 - `quote_end` (string, optional): Last ~30 characters copied verbatim from the chunk content. Used with `quote_start` for automatic line number resolution.
-- `result_id` (string, optional): The chunk result ID from `get_search_results`. Narrows the search range for more accurate resolution.
+- `result_id` (string, optional): The chunk result ID from `get_search_results`. Identifies the cited file and narrows the search range. Without it, line numbers are resolved only if the file appears in a stored search result.
 
 **Important:** Do NOT merge references from the same file - each citation should have its own unique reference number even if they are from the same document.
 
@@ -83,7 +83,7 @@ General manual/handbook style with numbered chapters and sources.
 - `quote_preview` (string): Short preview of the quoted content (1-2 lines)
 - `quote_start` (string, optional): First ~30 characters copied verbatim from the chunk content. Used with `quote_end` for automatic line number resolution.
 - `quote_end` (string, optional): Last ~30 characters copied verbatim from the chunk content. Used with `quote_start` for automatic line number resolution.
-- `result_id` (string, optional): The chunk result ID from `get_search_results`. Narrows the search range for more accurate resolution.
+- `result_id` (string, optional): The chunk result ID from `get_search_results`. Identifies the cited file and narrows the search range. Without it, line numbers are resolved only if the file appears in a stored search result.
 
 **Important:** Do NOT merge sources from the same file - each citation should have its own unique source number even if they are from the same document.
 
